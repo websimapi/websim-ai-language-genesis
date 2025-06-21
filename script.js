@@ -22,6 +22,8 @@ function drawSymbol(ctx, strokes, size = 100) {
     if (!strokes) return;
 
     strokes.forEach(stroke => {
+        if (!stroke) return; // Defensive check for malformed stroke data.
+
         ctx.beginPath();
         if (stroke.type === 'line') {
             ctx.moveTo(stroke.from[0], stroke.from[1]);
