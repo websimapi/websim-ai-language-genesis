@@ -270,6 +270,68 @@ Example of a single symbol object in the "alphabet" array:
         }
     }, [isLanguageCreated]);
 
+    const handleEvolveLanguage = useCallback(async () => {
+        if (!isLanguageCreated) return;
+        setIsLoading(true);
+        setError(null);
+        try {
+            const currentLexiconJSON = JSON.stringify(sortedSymbols.map(s => ({ name: s.concept, meaning: s.meaning })), null, 2);
+            
+            const systemPrompt = `You are an AI linguist tasked with evolving an existing written language.
+You will be given the current lexicon of the language (names and meanings). Your task is to analyze it, identify its limitations, and improve it.
+You can add new symbols, modify existing ones (change their meaning or visual representation), or remove redundant ones.
+The goal is to make the language more expressive and functional.
+
+The current lexicon is provided below in JSON format:
+${currentLexiconJSON}
+
+After analyzing the current language, generate a new, improved lexicon.
+The new lexicon should have between 15 and 25 symbols.
+For each symbol, you must define:
+1. 'name': A short, pronounceable, made-up name for the symbol. You can reuse old names if the concept is similar.
+2. 'meaning': A brief description of its core concept or grammatical function.
+3. 'strokes': The drawing instructions for the symbol on a 100x100 canvas. This must be an array of "line" or "arc" objects.
+
+Respond ONLY with a single JSON object with a key "alphabet", which is an array of symbol objects for the *complete new lexicon*. Do not just provide the changes.`;
+
+            const completion = await websim.chat.completions.create({
+                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: 'Evolve the language now based on the provided lexicon.' }],
+                json: true,
+            });
+
+            const result = JSON.parse(completion.content);
+
+            if (result.alphabet && Array.isArray(result.alphabet)) {
+                // Clear old symbols
+                const deleteSymbolPromises = symbols.map(s => room.collection(SYMBOL_COLLECTION_TYPE).delete(s.id));
+                await Promise.all(deleteSymbolPromises);
+
+                // Clear old messages
+                const oldMessages = room.collection(MESSAGE_COLLECTION_TYPE).getList();
+                const deleteMessagePromises = oldMessages.map(msg => room.collection(MESSAGE_COLLECTION_TYPE).delete(msg.id));
+                await Promise.all(deleteMessagePromises);
+
+                // Create new symbols
+                const createPromises = result.alphabet.map(symbol => {
+                    return room.collection(SYMBOL_COLLECTION_TYPE).create({
+                        concept: symbol.name,
+                        meaning: symbol.meaning,
+                        strokes: symbol.strokes,
+                    });
+                });
+                await Promise.all(createPromises);
+
+            } else {
+                throw new Error("Invalid format from AI. Expected '{ \"alphabet\": [...] }'");
+            }
+        } catch (e) {
+            console.error(e);
+            setError("Failed to evolve language. The AI might have returned an unexpected format.");
+        } finally {
+            setIsLoading(false);
+        }
+    }, [isLanguageCreated, symbols, sortedSymbols]);
+
     const handleSendMessage = useCallback(async (userText) => {
         if (!isLanguageCreated) return;
         setIsLoading(true);
