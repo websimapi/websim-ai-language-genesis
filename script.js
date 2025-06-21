@@ -7,7 +7,7 @@ const {
 } = React;
 
 const SYMBOL_COLLECTION_TYPE = 'ai_language_symbol_v2';
-const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v3';
+const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v4';
 
 const room = new WebsimSocket();
 
@@ -87,27 +87,30 @@ function Lexicon({ symbols }) {
     );
 }
 
-function Conversation({ symbols, messages, onNewMessage, isLoading, isLanguageCreated }) {
-    const handleConverse = () => {
-        onNewMessage();
-    };
+function Conversation({ symbols, messages, onSendMessage, isLoading, isLanguageCreated }) {
+    const [userInput, setUserInput] = React.useState('');
     
+    const handleSend = (e) => {
+        e.preventDefault();
+        if (!userInput.trim() || isLoading || !isLanguageCreated) return;
+        onSendMessage(userInput);
+        setUserInput('');
+    };
+
     const canvasRef = React.useRef(null);
     
+    const lastAiMessage = useMemo(() => messages.find(msg => msg.role === 'ai'), [messages]);
+
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas || !messages.length) {
-            if(canvas) {
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-            }
+        if (!canvas) return;
+        
+        const ctx = canvas.getContext('2d');
+        if (!lastAiMessage || !lastAiMessage.concepts) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
             return;
         };
         
-        const ctx = canvas.getContext('2d');
-        const lastMessage = messages[0]; // newest message first
-        if(!lastMessage || !lastMessage.concepts) return;
-
         const symbolMap = new Map(symbols.map(s => [s.concept, s.strokes]));
         
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -117,7 +120,7 @@ function Conversation({ symbols, messages, onNewMessage, isLoading, isLanguageCr
         let y = 10;
         const padding = 10;
 
-        for(const concept of lastMessage.concepts) {
+        for(const concept of lastAiMessage.concepts) {
             const strokes = symbolMap.get(concept);
             if(strokes) {
                 if (x + symbolSize > canvas.width) {
@@ -132,38 +135,52 @@ function Conversation({ symbols, messages, onNewMessage, isLoading, isLanguageCr
             }
         }
 
-    }, [messages, symbols]);
+    }, [lastAiMessage, symbols]);
 
     return (
         <div className="conversation-display">
             <h2>2. AI Conversation</h2>
             {isLanguageCreated ? (
-                <div className="conversation-starter">
-                    <button onClick={handleConverse} disabled={isLoading}>
-                        {isLoading ? 'Thinking...' : 'Generate Next AI Message'}
+                 <form onSubmit={handleSend} className="conversation-input">
+                    <textarea
+                        value={userInput}
+                        onChange={(e) => setUserInput(e.target.value)}
+                        placeholder="Type your message to the AI..."
+                        disabled={isLoading || !isLanguageCreated}
+                        rows="2"
+                    />
+                    <button type="submit" disabled={isLoading || !isLanguageCreated || !userInput.trim()}>
+                        {isLoading ? <i className="fas fa-spinner fa-spin"></i> : "Send"}
                     </button>
-                    {isLoading && <span className="loading-indicator">AI is conversing...</span>}
-                </div>
+                </form>
             ) : (
                 <p className="placeholder-text">Create a language to begin the conversation.</p>
             )}
-             <canvas ref={canvasRef} className="conversation-canvas" width="750" height="300"></canvas>
+             <canvas ref={canvasRef} className="conversation-canvas" width="750" height="150"></canvas>
              <div className="message-history">
                 <h3>Message History</h3>
-                {messages.length === 0 && isLanguageCreated && <p className="placeholder-text">Click the button above to start the conversation.</p>}
+                {messages.length === 0 && isLanguageCreated && <p className="placeholder-text">Say hello to the AI to start the conversation.</p>}
                 {messages.length === 0 && !isLanguageCreated && <p className="placeholder-text">No messages yet.</p>}
                 <ul>
                     {messages.map((msg) => (
-                        <li key={msg.id}>
-                           <div className="message-concepts">
-                                <i className="fas fa-comment-dots"></i>
-                                {msg.concepts.join(' • ')}
-                            </div>
-                            {msg.interpretation && (
-                                <div className="message-interpretation">
-                                    &ldquo;{msg.interpretation}&rdquo;
-                                </div>
-                            )}
+                        <li key={msg.id} className={msg.role === 'user' ? 'user-message' : 'ai-message'}>
+                           {msg.role === 'user' ? (
+                               <div className="message-text">
+                                   <i className="fas fa-user"></i> {msg.text}
+                               </div>
+                           ) : (
+                               <>
+                                   <div className="message-concepts">
+                                        <i className="fas fa-robot"></i>
+                                        {msg.concepts.join(' • ')}
+                                    </div>
+                                    {msg.interpretation && (
+                                        <div className="message-interpretation">
+                                            &ldquo;{msg.interpretation}&rdquo;
+                                        </div>
+                                    )}
+                               </>
+                           )}
                         </li>
                     ))}
                 </ul>
@@ -248,20 +265,28 @@ Example of a single symbol object in the "alphabet" array:
         }
     }, [isLanguageCreated]);
 
-    const handleNewMessage = useCallback(async () => {
+    const handleSendMessage = useCallback(async (userText) => {
         if (!isLanguageCreated) return;
         setIsLoading(true);
         setError(null);
         try {
+            await room.collection(MESSAGE_COLLECTION_TYPE).create({
+                role: 'user',
+                text: userText,
+            });
+
             const lexicon = sortedSymbols.map(s => `"${s.concept}" (meaning: ${s.meaning})`).join(", ");
-            const systemPrompt = `You are an AI having a conversation with yourself using a new language.
-The available "words" (concepts) in the language are: [${lexicon}].
-You must construct your next thought or sentence using ONLY the names of these words.
-After constructing the sentence, provide a simple, one-sentence English interpretation of its meaning.
+            const systemPrompt = `You are an AI that communicates using a special language you've invented. You are having a conversation with a human.
+The human will speak English. You must respond using ONLY the "words" (concepts) from your language's lexicon.
+Your language's lexicon: [${lexicon}].
+
+After creating your response using your language's concepts, you MUST provide a simple, one-sentence English interpretation of what you said.
+
 Respond ONLY with a JSON object with two keys:
-1. "concepts": an array of strings from the available word names.
-2. "interpretation": a string containing the English meaning.
-Keep the "concepts" array short (2-5 words). The conversation should be simple and abstract, reflecting the meanings of the words.
+1. "concepts": an array of strings, where each string is a word from your lexicon.
+2. "interpretation": a string containing the English translation of your response.
+
+Keep your "concepts" array short (2-5 words). The conversation should be simple and abstract, reflecting the meanings of the words.
 
 Example Response:
 {
@@ -269,22 +294,32 @@ Example Response:
   "interpretation": "An animal questions its existence."
 }`;
 
-            const conversationHistoryForPrompt = messages.slice(0, 5).reverse().map((m, i) => ({
-                role: i % 2 === 0 ? 'assistant' : 'user', // Alternate roles for back and forth
-                content: JSON.stringify({concepts: m.concepts, interpretation: m.interpretation})
-            }));
+            const conversationHistoryForPrompt = messages.slice(0, 5).reverse().map(m => {
+                if (m.role === 'user') {
+                    return { role: 'user', content: m.text };
+                } else if (m.role === 'ai') {
+                    return { role: 'assistant', content: JSON.stringify({ concepts: m.concepts, interpretation: m.interpretation }) };
+                }
+                 // For backwards compatibility with old message format
+                if (m.concepts && m.interpretation) {
+                    return { role: 'assistant', content: JSON.stringify({concepts: m.concepts, interpretation: m.interpretation}) };
+                }
+                return null;
+            }).filter(Boolean);
+
 
             const completion = await websim.chat.completions.create({
                 messages: [
                     { role: 'system', content: systemPrompt },
                      ...conversationHistoryForPrompt,
-                    { role: 'user', content: 'What is your next thought?' }
+                    { role: 'user', content: userText }
                 ],
                 json: true,
             });
             const result = JSON.parse(completion.content);
             if (result.concepts && Array.isArray(result.concepts) && typeof result.interpretation === 'string') {
                  await room.collection(MESSAGE_COLLECTION_TYPE).create({
+                    role: 'ai',
                     concepts: result.concepts,
                     interpretation: result.interpretation,
                 });
@@ -320,7 +355,7 @@ Example Response:
                      <Conversation 
                         symbols={sortedSymbols} 
                         messages={messages} 
-                        onNewMessage={handleNewMessage}
+                        onSendMessage={handleSendMessage}
                         isLoading={isLoading}
                         isLanguageCreated={isLanguageCreated}
                      />
