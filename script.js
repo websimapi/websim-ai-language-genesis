@@ -7,7 +7,7 @@ const {
 } = React;
 
 const SYMBOL_COLLECTION_TYPE = 'ai_language_symbol_v2';
-const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v2';
+const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v3';
 
 const room = new WebsimSocket();
 
@@ -155,8 +155,15 @@ function Conversation({ symbols, messages, onNewMessage, isLoading, isLanguageCr
                 <ul>
                     {messages.map((msg) => (
                         <li key={msg.id}>
-                            <i className="fas fa-comment-dots"></i>
-                            {msg.concepts.join(' • ')}
+                           <div className="message-concepts">
+                                <i className="fas fa-comment-dots"></i>
+                                {msg.concepts.join(' • ')}
+                            </div>
+                            {msg.interpretation && (
+                                <div className="message-interpretation">
+                                    &ldquo;{msg.interpretation}&rdquo;
+                                </div>
+                            )}
                         </li>
                     ))}
                 </ul>
@@ -250,15 +257,21 @@ Example of a single symbol object in the "alphabet" array:
             const systemPrompt = `You are an AI having a conversation with yourself using a new language.
 The available "words" (concepts) in the language are: [${lexicon}].
 You must construct your next thought or sentence using ONLY the names of these words.
-Respond ONLY with a JSON object with a single key "concepts", which is an array of strings from the available word names.
-Keep sentences short, 2-5 words. The conversation should be simple and abstract, reflecting the meanings of the words.
+After constructing the sentence, provide a simple, one-sentence English interpretation of its meaning.
+Respond ONLY with a JSON object with two keys:
+1. "concepts": an array of strings from the available word names.
+2. "interpretation": a string containing the English meaning.
+Keep the "concepts" array short (2-5 words). The conversation should be simple and abstract, reflecting the meanings of the words.
 
 Example Response:
-{ "concepts": ["Kli", "Oom", "Fex"] }`;
+{
+  "concepts": ["Kli", "Oom", "Fex"],
+  "interpretation": "An animal questions its existence."
+}`;
 
             const conversationHistoryForPrompt = messages.slice(0, 5).reverse().map((m, i) => ({
                 role: i % 2 === 0 ? 'assistant' : 'user', // Alternate roles for back and forth
-                content: JSON.stringify({concepts: m.concepts})
+                content: JSON.stringify({concepts: m.concepts, interpretation: m.interpretation})
             }));
 
             const completion = await websim.chat.completions.create({
@@ -270,9 +283,10 @@ Example Response:
                 json: true,
             });
             const result = JSON.parse(completion.content);
-            if (result.concepts && Array.isArray(result.concepts)) {
+            if (result.concepts && Array.isArray(result.concepts) && typeof result.interpretation === 'string') {
                  await room.collection(MESSAGE_COLLECTION_TYPE).create({
                     concepts: result.concepts,
+                    interpretation: result.interpretation,
                 });
             } else {
                 throw new Error("Invalid format from AI for conversation.")

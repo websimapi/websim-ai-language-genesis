@@ -260,15 +260,27 @@ canvas {
 
 .message-history li {
     background: #f5f5f5;
-    padding: 8px 12px;
+    padding: 10px 15px;
     border-radius: 4px;
     margin-bottom: 8px;
-    font-size: 15px;
-    color: #444;
     border-left: 3px solid #3f51b5;
 }
 
-.message-history li .fas {
+.message-concepts {
+    font-size: 15px;
+    color: #444;
+    font-weight: 500;
+}
+
+.message-concepts .fas {
     margin-right: 10px;
     color: #3f51b5;
+}
+
+.message-interpretation {
+    margin-top: 5px;
+    font-style: italic;
+    color: #555;
+    font-size: 14px;
+    padding-left: 28px; /* Aligns with text after icon */
 }
