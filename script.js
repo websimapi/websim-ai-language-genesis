@@ -46,7 +46,7 @@ const SymbolCanvas = ({ strokes, size = 100 }) => {
     return <canvas ref={canvasRef} width={size} height={size}></canvas>;
 };
 
-function LanguageGenerator({ onDesignLanguage, isLanguageCreated, isLoading }) {
+function LanguageGenerator({ onDesignLanguage, onEvolveLanguage, isLanguageCreated, isLoading }) {
     const handleGenerate = () => {
         onDesignLanguage();
     };
@@ -55,8 +55,13 @@ function LanguageGenerator({ onDesignLanguage, isLanguageCreated, isLoading }) {
         <div className="generator">
             <h2>1. Language Generation</h2>
             {isLanguageCreated ? (
-                 <div className="finalized-message">
-                    <i className="fas fa-check-circle"></i> Language Created! Proceed to conversation.
+                 <div className="language-controls">
+                    <div className="finalized-message">
+                       <i className="fas fa-check-circle"></i> Language Created!
+                    </div>
+                    <button onClick={onEvolveLanguage} disabled={isLoading}>
+                        {isLoading ? 'Evolving...' : 'Evolve Language'}
+                    </button>
                  </div>
             ) : (
                 <div className="input-group">
@@ -345,6 +350,7 @@ Example Response:
                 <div className="left-panel">
                     <LanguageGenerator 
                         onDesignLanguage={handleDesignLanguage} 
+                        onEvolveLanguage={handleEvolveLanguage} 
                         isLanguageCreated={isLanguageCreated} 
                         isLoading={isLoading} 
                     />

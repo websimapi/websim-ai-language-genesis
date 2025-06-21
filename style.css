@@ -88,6 +88,12 @@ h2 {
     margin-bottom: 20px;
 }
 
+.language-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
 .input-group {
     display: flex;
     gap: 10px;
