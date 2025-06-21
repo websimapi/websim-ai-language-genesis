@@ -6,9 +6,8 @@ const {
     useSyncExternalStore
 } = React;
 
-const MAX_GENERATIONS = 26;
-const SYMBOL_COLLECTION_TYPE = 'ai_language_symbol_v1';
-const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v1';
+const SYMBOL_COLLECTION_TYPE = 'ai_language_symbol_v2';
+const MESSAGE_COLLECTION_TYPE = 'ai_conversation_message_v2';
 
 const room = new WebsimSocket();
 
@@ -47,49 +46,25 @@ const SymbolCanvas = ({ strokes, size = 100 }) => {
     return <canvas ref={canvasRef} width={size} height={size}></canvas>;
 };
 
-function LanguageGenerator({ onGenerate, generationCount, isLoading }) {
-    const [concept, setConcept] = useState('');
-    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const nextChar = alphabet[generationCount] || '';
-
-    useEffect(() => {
-        if (nextChar) {
-            setConcept(`The letter ${nextChar}`);
-        } else {
-            setConcept('');
-        }
-    }, [generationCount, nextChar]);
-    
-    const isFinalized = generationCount >= MAX_GENERATIONS;
-
+function LanguageGenerator({ onDesignLanguage, isLanguageCreated, isLoading }) {
     const handleGenerate = () => {
-        if (concept.trim()) {
-            onGenerate(concept.trim());
-        }
+        onDesignLanguage();
     };
 
     return (
         <div className="generator">
             <h2>1. Language Generation</h2>
-            <div className="generation-counter">Creations remaining: {Math.max(0, MAX_GENERATIONS - generationCount)}</div>
-            {isFinalized ? (
-                 <div className="finalized-message">Language Finalized! Proceed to conversation.</div>
+            {isLanguageCreated ? (
+                 <div className="finalized-message">
+                    <i className="fas fa-check-circle"></i> Language Created! Proceed to conversation.
+                 </div>
             ) : (
-                <>
-                    <div className="input-group">
-                        <input
-                            type="text"
-                            value={concept}
-                            onChange={(e) => setConcept(e.target.value)}
-                            placeholder="Enter a concept (e.g., The letter A)"
-                            disabled={isLoading}
-                        />
-                        <button onClick={handleGenerate} disabled={isLoading || !concept.trim()}>
-                            {isLoading ? 'Generating...' : 'Generate Symbol'}
-                        </button>
-                    </div>
-                    {isLoading && <span className="loading-indicator">AI is thinking...</span>}
-                </>
+                <div className="input-group">
+                    <button onClick={handleGenerate} disabled={isLoading}>
+                        {isLoading ? 'Designing...' : 'Design New Language'}
+                    </button>
+                    {isLoading && <span className="loading-indicator">AI is inventing an alphabet...</span>}
+                </div>
             )}
         </div>
     );
@@ -98,12 +73,13 @@ function LanguageGenerator({ onGenerate, generationCount, isLoading }) {
 function Lexicon({ symbols }) {
     return (
         <div className="lexicon">
-            <h2>Lexicon</h2>
+            <h2>Lexicon ({symbols.length} Symbols)</h2>
             <div className="lexicon-grid">
                 {symbols.map(symbol => (
-                    <div key={symbol.id} className="lexicon-item">
+                    <div key={symbol.id} className="lexicon-item" title={`Meaning: ${symbol.meaning}`}>
                         <SymbolCanvas strokes={symbol.strokes} size={80} />
                         <span className="concept">{symbol.concept}</span>
+                        <span className="meaning">{symbol.meaning}</span>
                     </div>
                 ))}
             </div>
@@ -111,9 +87,7 @@ function Lexicon({ symbols }) {
     );
 }
 
-function Conversation({ symbols, messages, onNewMessage, isLoading }) {
-    const isLanguageReady = symbols.length >= MAX_GENERATIONS;
-
+function Conversation({ symbols, messages, onNewMessage, isLoading, isLanguageCreated }) {
     const handleConverse = () => {
         onNewMessage();
     };
@@ -122,7 +96,13 @@ function Conversation({ symbols, messages, onNewMessage, isLoading }) {
     
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas || !messages.length) return;
+        if (!canvas || !messages.length) {
+            if(canvas) {
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            return;
+        };
         
         const ctx = canvas.getContext('2d');
         const lastMessage = messages[0]; // newest message first
@@ -157,7 +137,7 @@ function Conversation({ symbols, messages, onNewMessage, isLoading }) {
     return (
         <div className="conversation-display">
             <h2>2. AI Conversation</h2>
-            {isLanguageReady ? (
+            {isLanguageCreated ? (
                 <div className="conversation-starter">
                     <button onClick={handleConverse} disabled={isLoading}>
                         {isLoading ? 'Thinking...' : 'Generate Next AI Message'}
@@ -165,9 +145,22 @@ function Conversation({ symbols, messages, onNewMessage, isLoading }) {
                     {isLoading && <span className="loading-indicator">AI is conversing...</span>}
                 </div>
             ) : (
-                <p>Complete language generation ({MAX_GENERATIONS} symbols) to begin the conversation.</p>
+                <p className="placeholder-text">Create a language to begin the conversation.</p>
             )}
              <canvas ref={canvasRef} className="conversation-canvas" width="750" height="300"></canvas>
+             <div className="message-history">
+                <h3>Message History</h3>
+                {messages.length === 0 && isLanguageCreated && <p className="placeholder-text">Click the button above to start the conversation.</p>}
+                {messages.length === 0 && !isLanguageCreated && <p className="placeholder-text">No messages yet.</p>}
+                <ul>
+                    {messages.map((msg) => (
+                        <li key={msg.id}>
+                            <i className="fas fa-comment-dots"></i>
+                            {msg.concepts.join(' • ')}
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </div>
     );
 }
@@ -187,70 +180,84 @@ function App() {
     ) || [];
     
     const sortedSymbols = useMemo(() => [...symbols].reverse(), [symbols]);
+    const isLanguageCreated = symbols.length > 0;
 
-    const handleGenerateSymbol = useCallback(async (concept) => {
-        if (symbols.length >= MAX_GENERATIONS) return;
+    const handleDesignLanguage = useCallback(async () => {
+        if (isLanguageCreated) return;
         setIsLoading(true);
         setError(null);
         try {
-            const systemPrompt = `You are an AI linguist creating a new written language. For a given concept, you must design a simple, unique symbol made of strokes.
-Respond ONLY with a JSON object containing a "strokes" array.
-Each stroke can be a "line" or an "arc".
-The drawing area is a 100x100 box. Coordinates should be within this box.
-- A line has 'from' and 'to' properties, each an array of [x, y].
-- An arc has 'center' [x, y], 'radius', 'startAngle', and 'endAngle' in radians (0 to 2*PI).
+            const systemPrompt = `You are an AI linguist inventing a basic written language from scratch.
+The language should consist of 12-18 unique symbols.
+For each symbol, you must define:
+1. 'name': A short, pronounceable, made-up name for the symbol (e.g., "Kli", "Zet", "Oom").
+2. 'meaning': A brief description of its core concept or grammatical function (e.g., "Represents action or verbs", "A common noun marker", "Indicates a question").
+3. 'strokes': The drawing instructions for the symbol on a 100x100 canvas. This must be an array of "line" or "arc" objects.
 
-Example for "The letter L":
+- A 'line' has 'from' and 'to' properties, each an array of [x, y].
+- An 'arc' has 'center' [x, y], 'radius', 'startAngle', and 'endAngle' in radians.
+
+Respond ONLY with a single JSON object with a key "alphabet", which is an array of symbol objects. Ensure all symbols are visually distinct and relatively simple.
+
+Example of a single symbol object in the "alphabet" array:
 {
+  "name": "Fex",
+  "meaning": "Represents living beings or animals.",
   "strokes": [
-    { "type": "line", "from": [20, 20], "to": [20, 80] },
-    { "type": "line", "from": [20, 80], "to": [80, 80] }
+    { "type": "arc", "center": [50, 40], "radius": 20, "startAngle": 3.14, "endAngle": 0 },
+    { "type": "line", "from": [30, 40], "to": [30, 70] },
+    { "type": "line", "from": [70, 40], "to": [70, 70] }
   ]
 }`;
             const completion = await websim.chat.completions.create({
-                messages: [{
-                    role: 'system',
-                    content: systemPrompt
-                }, {
-                    role: 'user',
-                    content: `Generate a symbol for: "${concept}"`
-                }],
+                messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: 'Design the language now.' }],
                 json: true,
             });
 
             const result = JSON.parse(completion.content);
-            if (result.strokes) {
-                await room.collection(SYMBOL_COLLECTION_TYPE).create({
-                    concept: concept,
-                    strokes: result.strokes,
+            if (result.alphabet && Array.isArray(result.alphabet)) {
+                // Clear any previous messages when a new language is created
+                const oldMessages = room.collection(MESSAGE_COLLECTION_TYPE).getList();
+                const deletePromises = oldMessages.map(msg => room.collection(MESSAGE_COLLECTION_TYPE).delete(msg.id));
+                await Promise.all(deletePromises);
+
+                const createPromises = result.alphabet.map(symbol => {
+                    return room.collection(SYMBOL_COLLECTION_TYPE).create({
+                        concept: symbol.name,
+                        meaning: symbol.meaning,
+                        strokes: symbol.strokes,
+                    });
                 });
+                await Promise.all(createPromises);
+
             } else {
-                throw new Error("Invalid format from AI.");
+                throw new Error("Invalid format from AI. Expected '{ \"alphabet\": [...] }'");
             }
         } catch (e) {
             console.error(e);
-            setError("Failed to generate symbol. The AI might have returned an unexpected format.");
+            setError("Failed to design language. The AI might have returned an unexpected format.");
         } finally {
             setIsLoading(false);
         }
-    }, [symbols.length]);
+    }, [isLanguageCreated]);
 
     const handleNewMessage = useCallback(async () => {
-        if (sortedSymbols.length < MAX_GENERATIONS) return;
+        if (!isLanguageCreated) return;
         setIsLoading(true);
         setError(null);
         try {
-            const lexicon = sortedSymbols.map(s => `"${s.concept}"`).join(", ");
+            const lexicon = sortedSymbols.map(s => `"${s.concept}" (meaning: ${s.meaning})`).join(", ");
             const systemPrompt = `You are an AI having a conversation with yourself using a new language.
 The available "words" (concepts) in the language are: [${lexicon}].
-You must construct your next thought or sentence using ONLY these words.
-Respond ONLY with a JSON object with a single key "concepts", which is an array of strings from the available words.
-Keep sentences short, 2-5 words. The conversation should be simple and abstract.
-Example Response:
-{ "concepts": ["The letter H", "The letter I"] }`;
+You must construct your next thought or sentence using ONLY the names of these words.
+Respond ONLY with a JSON object with a single key "concepts", which is an array of strings from the available word names.
+Keep sentences short, 2-5 words. The conversation should be simple and abstract, reflecting the meanings of the words.
 
-            const conversationHistoryForPrompt = messages.slice(0, 5).map(m => ({
-                role: 'assistant', // Representing past AI thoughts
+Example Response:
+{ "concepts": ["Kli", "Oom", "Fex"] }`;
+
+            const conversationHistoryForPrompt = messages.slice(0, 5).reverse().map((m, i) => ({
+                role: i % 2 === 0 ? 'assistant' : 'user', // Alternate roles for back and forth
                 content: JSON.stringify({concepts: m.concepts})
             }));
 
@@ -277,30 +284,37 @@ Example Response:
             setIsLoading(false);
         }
 
-    }, [sortedSymbols, messages]);
+    }, [sortedSymbols, messages, isLanguageCreated]);
 
     return (
         <div className="app-container">
-            <div className="left-panel">
-                <LanguageGenerator 
-                    onGenerate={handleGenerateSymbol} 
-                    generationCount={symbols.length} 
-                    isLoading={isLoading} 
-                />
-                <Lexicon symbols={sortedSymbols} />
-            </div>
-            <div className="right-panel">
-                 <Conversation 
-                    symbols={sortedSymbols} 
-                    messages={messages} 
-                    onNewMessage={handleNewMessage}
-                    isLoading={isLoading}
-                 />
-            </div>
+            <header>
+                <h1><i className="fas fa-language"></i> AI Language Genesis</h1>
+                <p>An experiment in emergent communication. First, an AI designs a new visual language. Then, it uses that language to communicate with itself.</p>
+            </header>
+            <main>
+                <div className="left-panel">
+                    <LanguageGenerator 
+                        onDesignLanguage={handleDesignLanguage} 
+                        isLanguageCreated={isLanguageCreated} 
+                        isLoading={isLoading} 
+                    />
+                    {error && <div className="error-message">{error}</div>}
+                    <Lexicon symbols={sortedSymbols} />
+                </div>
+                <div className="right-panel">
+                     <Conversation 
+                        symbols={sortedSymbols} 
+                        messages={messages} 
+                        onNewMessage={handleNewMessage}
+                        isLoading={isLoading}
+                        isLanguageCreated={isLanguageCreated}
+                     />
+                </div>
+            </main>
         </div>
     );
 }
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<App />);
-

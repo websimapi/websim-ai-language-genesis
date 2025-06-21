@@ -1,5 +1,7 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     background-color: #f0f2f5;
     color: #333;
     margin: 0;
@@ -10,23 +12,58 @@ body {
 
 #root {
     width: 100%;
-    max-width: 1200px;
+    max-width: 1400px;
+    margin: 0 auto;
 }
 
 .app-container {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+header {
+    background: #fff;
+    padding: 20px 30px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    border: 1px solid #e0e0e0;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 2rem;
+    color: #3f51b5;
+}
+
+header h1 .fas {
+    margin-right: 15px;
+}
+
+header p {
+    margin: 10px 0 0;
+    color: #555;
+    font-size: 1.1rem;
+}
+
+main {
     display: flex;
     gap: 20px;
 }
 
 .left-panel, .right-panel {
     background-color: #fff;
-    padding: 20px;
+    padding: 20px 30px;
     border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    border: 1px solid #e0e0e0;
 }
 
 .left-panel {
     flex: 1;
+    min-width: 400px;
+    display: flex;
+    flex-direction: column;
 }
 
 .right-panel {
@@ -41,6 +78,10 @@ h1, h2 {
     border-bottom: 2px solid #e0e0e0;
     padding-bottom: 10px;
     margin-top: 0;
+}
+
+h2 {
+    font-size: 1.5rem;
 }
 
 .generator, .conversation-starter, .lexicon, .conversation-display {
@@ -62,18 +103,21 @@ input[type="text"] {
 }
 
 button {
-    padding: 10px 20px;
+    padding: 12px 24px;
     background-color: #3f51b5;
     color: white;
     border: none;
-    border-radius: 4px;
+    border-radius: 6px;
     cursor: pointer;
     font-size: 16px;
-    transition: background-color 0.3s;
+    font-weight: 500;
+    transition: background-color 0.3s, transform 0.1s;
+    width: 100%;
 }
 
-button:hover {
+button:hover:not(:disabled) {
     background-color: #303f9f;
+    transform: translateY(-1px);
 }
 
 button:disabled {
@@ -90,35 +134,72 @@ button:disabled {
 .finalized-message {
     font-weight: bold;
     color: #2e7d32;
-    padding: 10px;
+    padding: 15px;
     background-color: #e8f5e9;
-    border-radius: 4px;
+    border-radius: 6px;
     text-align: center;
+    border: 1px solid #c8e6c9;
+}
+
+.finalized-message .fas {
+    margin-right: 8px;
+    color: #4caf50;
+}
+
+.lexicon {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
 }
 
 .lexicon-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
     gap: 15px;
-    max-height: 400px;
     overflow-y: auto;
-    padding-top: 10px;
+    padding: 10px;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fdfdfd;
+    flex-grow: 1;
 }
 
 .lexicon-item {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     border: 1px solid #ddd;
-    border-radius: 4px;
+    border-radius: 6px;
     padding: 10px;
+    background: #fff;
+    transition: box-shadow 0.2s, transform 0.2s;
+}
+
+.lexicon-item:hover {
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    transform: translateY(-2px);
+}
+
+.lexicon-item canvas {
+    border: none;
+    background-color: transparent;
 }
 
 .lexicon-item .concept {
     font-weight: bold;
     margin-top: 5px;
-    font-size: 14px;
+    font-size: 16px;
+    color: #3f51b5;
+}
+
+.lexicon-item .meaning {
+    font-size: 12px;
+    color: #666;
+    text-align: center;
+    margin-top: 4px;
+    height: 3em; /* Reserve space for 2 lines */
+    overflow: hidden;
 }
 
 canvas {
@@ -129,8 +210,8 @@ canvas {
 
 .conversation-canvas {
     width: 100%;
-    height: 300px;
-    background-color: #fff;
+    height: 150px;
+    background-color: #fdfdfd;
 }
 
 .loading-indicator {
@@ -140,3 +221,54 @@ canvas {
     color: #666;
 }
 
+.error-message {
+    background-color: #ffebee;
+    color: #c62828;
+    padding: 10px 15px;
+    border-radius: 4px;
+    margin-bottom: 15px;
+    border: 1px solid #ef9a9a;
+}
+
+.placeholder-text {
+    color: #757575;
+    font-style: italic;
+    text-align: center;
+    padding: 20px;
+}
+
+.message-history {
+    border-top: 1px solid #e0e0e0;
+    padding-top: 15px;
+    flex-grow: 1;
+}
+
+.message-history h3 {
+    margin-top: 0;
+    margin-bottom: 10px;
+    color: #555;
+    font-size: 1.2rem;
+}
+
+.message-history ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.message-history li {
+    background: #f5f5f5;
+    padding: 8px 12px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-size: 15px;
+    color: #444;
+    border-left: 3px solid #3f51b5;
+}
+
+.message-history li .fas {
+    margin-right: 10px;
+    color: #3f51b5;
+}
